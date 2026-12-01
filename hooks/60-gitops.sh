@@ -26,6 +26,8 @@
 #   GITOPS_REPO_KNOWN_HOSTS   ssh: known_hosts line(s) of the Git server
 #                             (ssh-keyscan <host>); Argo CD knows the big
 #                             public Git hosts already
+#   GITOPS_DEX_MEMORY_LIMIT   memory limit of the Dex server (OpenShift login);
+#                             default: 512Mi; empty: keep the operator's value
 #
 # Credentials only from the environment (never in cluster.yaml):
 #   GITOPS_REPO_USERNAME, GITOPS_REPO_PASSWORD   https: user and password or access token
@@ -43,8 +45,13 @@ ns=openshift-gitops
 repo=${GITOPS_REPO_URL:-}
 ssh_url=0
 [[ ${repo} =~ ^(ssh://|[A-Za-z0-9._-]+@) ]] && ssh_url=1
+dex_mem=${GITOPS_DEX_MEMORY_LIMIT-512Mi}
 
 # Check the settings before installing anything.
+if [[ -n ${dex_mem} && ! ${dex_mem} =~ ^[1-9][0-9]*(Mi|Gi)$ ]]; then
+	echo "GITOPS_DEX_MEMORY_LIMIT must be a size like 512Mi or 1Gi (got ${dex_mem})." >&2
+	exit 1
+fi
 if [[ -n ${repo} ]]; then
 	if ((ssh_url)); then
 		key=${GITOPS_REPO_SSH_KEY_FILE:-}
@@ -94,6 +101,15 @@ if ((${OKD_PVE_INFRA_NODE_COUNT:-0} > 0)); then
 	[[ ${OKD_PVE_INFRA_TAINTED:-false} == true ]] && tol=$(infra_tolerations_json)
 	patch_merge gitopsservice/cluster "$(jq -cn --argjson tol "${tol}" '{spec: {runOnInfra: true, nodeSelector: {"node-role.kubernetes.io/infra": ""}, tolerations: $tol}}')" \
 		${gs_ns:+-n "${gs_ns}"}
+fi
+
+# Dex memory: an init container copies the argocd binary (336 MB in GitOps
+# 1.22.5) into the Dex pod under Dex's memory limit. With the operator's
+# default of 256Mi the copy was OOM-killed halfway; the retry ("cp -n") kept
+# the truncated file, and Dex crashed at every start (exit code 139).
+if [[ -n ${dex_mem} && $(oc -n "${ns}" get argocd openshift-gitops -o jsonpath='{.spec.sso.provider}' 2>/dev/null) == dex ]]; then
+	patch_merge "argocd/openshift-gitops" "$(jq -cn --arg m "${dex_mem}" \
+		'{spec: {sso: {dex: {resources: {limits: {memory: $m}}}}}}')" -n "${ns}"
 fi
 
 if [[ -n ${GITOPS_REPO_KNOWN_HOSTS:-} ]]; then
