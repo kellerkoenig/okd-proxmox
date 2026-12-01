@@ -11,7 +11,12 @@
 #
 # The same with podman. /work is the directory with clusters/; okd-pve runs as
 # its owner (scripts/container-entrypoint.sh, docs/container.md).
-FROM quay.io/centos/centos:stream9@sha256:875f628a88425be59d5edf2aa81e9836dd803de564ce3f728f23c63660d65662
+#
+# Base: AlmaLinux 9 from Docker Hub, pinned by digest. Docker Hub keeps the
+# digests of earlier builds; quay.io/centos/centos:stream9 deletes the old
+# digest as soon as the tag moves, which broke every pinned build after the
+# next CentOS Stream rebuild.
+FROM docker.io/library/almalinux:9@sha256:02df05719ef287ebd0df0a1eedb9172a00bd70703aed7b25660e426b8e0d6047
 
 # renovate: datasource=github-releases depName=mikefarah/yq
 ARG YQ_VERSION=4.54.1
