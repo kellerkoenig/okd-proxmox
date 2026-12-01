@@ -339,6 +339,7 @@ instead of failing.
 | "configuration changed after the agent ISO was built" | A running installation cannot be re-rendered (new CA). Revert the change, or `destroy` and `create`. |
 | MachineConfigPool `Degraded` | A node matches two custom pools. Combined worker/infra nodes must stay in the worker pool; see docs/nodes.md. |
 | Hook failed | Fix it, then `okd-pve hooks run --from <hook>`. The hook report lists every hook with its result. |
+| `openshift-gitops-dex-server` in CrashLoopBackOff with exit code 139, no log; alert `KubeDeploymentReplicasMismatch` | Since GitOps 1.22.5 the init container copies a 336 MB argocd binary into the Dex pod under the 256Mi default limit; the copy is OOM-killed and the retry keeps the truncated file. Hook `60-gitops` raises the limit (`GITOPS_DEX_MEMORY_LIMIT`, default 512Mi): `okd-pve hooks run 60-gitops`. The new limit rolls out a fresh pod. |
 | PVC binds a dynamic volume instead of your NFS PV | A default StorageClass is set; use `storageClassName: ""` in such PVCs (docs/storage.md). |
 | VMs left over after a failure | All VMs are in the resource pool; `destroy` lists VMs of the cluster that are in the pool but not in the state. |
 | `vm-9999-pvc-*` disks on the CSI storage that no cluster uses | Proxmox CSI volumes of clusters destroyed with okd-pve before 0.2.0 (it did not delete them), or volumes with `reclaimPolicy: Retain`. Check the PVC names in `okd-pve status`/`oc get pv` of your clusters and delete the rest in the Proxmox UI. |

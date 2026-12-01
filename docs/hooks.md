@@ -147,7 +147,10 @@ Each hook documents its settings in its header.
    `openshift-gitops-operator` from `redhat-operators`, `gitops-operator`
    from OKDerators) with its default Argo CD instance `openshift-gitops`,
 2. moves that instance to the infra nodes (GitopsService `runOnInfra`, with
-   tolerations for tainted infra nodes),
+   tolerations for tainted infra nodes) and raises the memory limit of its
+   Dex server (OpenShift login) to `GITOPS_DEX_MEMORY_LIMIT`, default
+   `512Mi`. With the operator's 256Mi, GitOps 1.22.5 left Dex crashing at
+   every start (exit code 139); set it empty to keep the operator's value,
 3. with `GITOPS_REPO_URL`: a repository Secret and one Application
    `bootstrap` that syncs `clusters/<cluster name>` of that repository.
    Everything else (more Applications, ApplicationSets, projects, RBAC) lives

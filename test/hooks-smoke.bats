@@ -183,6 +183,36 @@ SH
 	assert_output 1
 }
 
+@test "the GitOps hook raises the Dex memory limit, unless it is set empty" {
+	export OKD_PVE_CATALOG_PROFILE=redhat HOOK_OC=${OKD_PVE_ROOT}/test/mocks/hook-oc/oc
+	mkdir -p "${BATS_TEST_TMPDIR}/bin"
+	cat >"${BATS_TEST_TMPDIR}/bin/oc" <<'SH'
+#!/usr/bin/env bash
+case " $* " in
+*" get argocd openshift-gitops -o jsonpath={.spec.sso.provider} "*) echo dex ;;
+*) exec "${HOOK_OC}" "$@" ;;
+esac
+SH
+	chmod +x "${BATS_TEST_TMPDIR}/bin/oc"
+	PATH=${BATS_TEST_TMPDIR}/bin:${PATH} run_hook 60-gitops.sh
+	assert_success
+	run grep -o 'patch argocd/openshift-gitops --type merge -p .*' "${MOCK_LOG}"
+	assert_output --partial '{"spec":{"sso":{"dex":{"resources":{"limits":{"memory":"512Mi"}}}}}}'
+
+	: >"${MOCK_LOG}"
+	GITOPS_DEX_MEMORY_LIMIT='' PATH=${BATS_TEST_TMPDIR}/bin:${PATH} run_hook 60-gitops.sh
+	assert_success
+	run grep -c '"dex"' "${MOCK_LOG}"
+	assert_output 0
+}
+
+@test "the GitOps hook refuses a bad GITOPS_DEX_MEMORY_LIMIT" {
+	export GITOPS_DEX_MEMORY_LIMIT=512M
+	run "${OKD_PVE_ROOT}/hooks/60-gitops.sh"
+	assert_failure 1
+	assert_output --partial "GITOPS_DEX_MEMORY_LIMIT must be a size like 512Mi or 1Gi (got 512M)"
+}
+
 @test "the GitOps hook bootstraps an Application and keeps the credentials out of the output" {
 	export OKD_PVE_CATALOG_PROFILE=redhat GITOPS_REPO_URL=https://git.example.com/platform/clusters.git
 	export GITOPS_REPO_USERNAME=deploy GITOPS_REPO_PASSWORD=s3cr3t-t0ken GITOPS_PRUNE=true
