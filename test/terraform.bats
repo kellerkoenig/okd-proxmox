@@ -138,6 +138,17 @@ _iso_stubs() {
 	assert_equal "$(jq -r '.guest_agent' "${TOFU_DIR}/cluster.auto.json")" false
 }
 
+@test "CPU flags reach OpenTofu, an empty list stays empty" {
+	mkdir -p "${TOFU_DIR}"
+	tf_write_vars
+	assert_equal "$(jq -c '.cpu_flags' "${TOFU_DIR}/cluster.auto.json")" '[]'
+	yq_set '.proxmox.cpu_type = "Haswell-noTSX-IBRS" | .proxmox.cpu_flags = ["+md-clear", "+ssbd"]'
+	load_cluster
+	tf_write_vars
+	assert_equal "$(jq -r '.cpu_type' "${TOFU_DIR}/cluster.auto.json")" Haswell-noTSX-IBRS
+	assert_equal "$(jq -c '.cpu_flags' "${TOFU_DIR}/cluster.auto.json")" '["+md-clear","+ssbd"]'
+}
+
 @test "targeted destroy address" {
 	run tf_vm_target small-worker-1
 	assert_output '-target=module.okd.proxmox_virtual_environment_vm.node["small-worker-1"]'

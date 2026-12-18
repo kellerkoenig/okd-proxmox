@@ -50,6 +50,7 @@ module "okd" {
   bridge             = local.cfg.bridge
   vlan_id            = local.cfg.vlan_id
   cpu_type           = local.cfg.cpu_type
+  cpu_flags          = local.cfg.cpu_flags
   bios               = local.cfg.bios
   machine            = local.cfg.machine
   tags               = local.cfg.tags
@@ -246,6 +247,7 @@ tf_write_vars() {
 			bridge: $c.proxmox.bridge,
 			vlan_id: $c.proxmox.vlan_tag,
 			cpu_type: $c.proxmox.cpu_type,
+			cpu_flags: ($c.proxmox.cpu_flags // []),
 			bios: $c.proxmox.bios,
 			machine: $c.proxmox.machine,
 			tags: $c.proxmox.tags,

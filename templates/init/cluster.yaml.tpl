@@ -36,7 +36,8 @@ proxmox:
   # MACs = prefix + VMID; stable across rebuilds. Use a locally administered
   # prefix (second hex digit 2, 6, A or E).
   mac_prefix: "02:00:00"
-  cpu_type: host                  # SCOS 10 needs x86-64-v3 or host
+  cpu_type: host                  # SCOS 10 needs x86-64-v3 or host; mixed hosts: e.g. Haswell-noTSX-IBRS
+  cpu_flags: []                   # e.g. [+md-clear, +ssbd, +pdpe1gb] with a named model
   bios: ovmf                      # ovmf (UEFI) or seabios
   # Local work directories, each needs ~2 GiB. Relative to the cluster
   # directory, e.g. .tmp and .cache when /tmp or the home directory is small.

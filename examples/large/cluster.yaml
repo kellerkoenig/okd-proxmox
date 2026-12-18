@@ -21,7 +21,8 @@ proxmox:
   vmid_end: 5199
   vmid_block: 20
   mac_prefix: "02:00:51"
-  cpu_type: x86-64-v3
+  cpu_type: Haswell-noTSX-IBRS # oldest host generation; live migration between all hosts
+  cpu_flags: [+md-clear, +ssbd, +pdpe1gb]
   host_memory_reserve_gib: 16
 
 network:
