@@ -43,6 +43,12 @@ variable "cpu_type" {
   default     = "host"
 }
 
+variable "cpu_flags" {
+  description = "Extra QEMU CPU flags, e.g. [\"+md-clear\", \"+ssbd\"] (Proxmox allows a fixed set)."
+  type        = list(string)
+  default     = []
+}
+
 variable "bios" {
   description = "ovmf (UEFI) or seabios."
   type        = string

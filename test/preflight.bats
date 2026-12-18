@@ -101,6 +101,50 @@ setup() {
 	assert_output --partial "[WARN] CPU type x86-64-v2-AES"
 }
 
+@test "x86-64-v3 warns about hidden host features" {
+	yq_set '.proxmox.cpu_type = "x86-64-v3"'
+	load_cluster
+	run pf_cpu_model pve1
+	assert_output --partial "[WARN] CPU type x86-64-v3 hides host features: pclmulqdq"
+	assert_output --partial "[PASS] Host pve1 CPU supports x86-64-v3"
+	yq_set '.proxmox.cpu_type = "Haswell-noTSX-IBRS"'
+	load_cluster
+	run pf_cpu_model pve1
+	refute_output --partial "[WARN]"
+}
+
+@test "a custom CPU model needs Mapping.Use on Proxmox VE 9" {
+	yq_set '.proxmox.cpu_type = "custom-haswell-fast"'
+	load_cluster
+	PF_FAIL=0
+	run pf_proxmox
+	assert_output --partial "[FAIL] Missing Mapping.Use on /mapping/cpu/haswell-fast for cpu_type custom-haswell-fast"
+	jq '. + {"/mapping/cpu/haswell-fast": {"Mapping.Use": 1}}' "${FIX}/permissions.json" >"${FIX}/p.json" &&
+		mv "${FIX}/p.json" "${FIX}/permissions.json"
+	run pf_proxmox
+	assert_output --partial "[PASS] Privileges on /mapping/cpu/haswell-fast"
+	# Proxmox VE 8 has no such check.
+	echo '{"version":"8.4.1"}' >"${FIX}/version.json"
+	yq_set '.proxmox.cpu_type = "custom-other"'
+	load_cluster
+	run pf_proxmox
+	refute_output --partial "/mapping/cpu"
+}
+
+@test "CPU flags must be +flag/-flag and allowed by Proxmox" {
+	echo '[{"name":"md-clear"},{"name":"ssbd"},{"name":"pdpe1gb"}]' >"${FIX}/nodes_pve1_capabilities_qemu_cpu-flags.json"
+	yq_set '.proxmox.cpu_type = "Haswell-noTSX-IBRS" | .proxmox.cpu_flags = ["+md-clear", "ssbd", "+pclmulqdq"]'
+	load_cluster
+	run pf_cpu_model pve1
+	refute_output --partial "FAIL] cpu_flags: +md-clear"
+	assert_output --partial "[FAIL] cpu_flags: ssbd is not +flag or -flag"
+	assert_output --partial "[FAIL] cpu_flags: Proxmox does not allow pclmulqdq"
+	yq_set '.proxmox.cpu_flags = ["+md-clear", "+ssbd", "+pdpe1gb"]'
+	load_cluster
+	run pf_cpu_model pve1
+	refute_output --partial "[FAIL]"
+}
+
 @test "HA: privileges on /, shared storage, CPU type and two-node clusters" {
 	yq_set '.proxmox.ha.enabled = true | .proxmox.cpu_type = "host"'
 	load_cluster

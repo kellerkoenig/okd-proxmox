@@ -94,7 +94,8 @@ Maps are merged key by key; lists replace the default list.
 | `vmid_start`, `vmid_end` | – | VMID range |
 | `vmid_block` | `20` | VMIDs reserved per node group (offset = position × block) |
 | `mac_prefix` | `02:00:00` | 2–4 bytes; MAC = prefix + VMID |
-| `cpu_type` | `host` | QEMU CPU model; SCOS 10 needs `x86-64-v3` or `host`. With HA or live migration between hosts with different CPUs use a named model such as `x86-64-v3`. |
+| `cpu_type` | `host` | QEMU CPU model; SCOS 10 needs `x86-64-v3` or newer. `host` passes every host feature through. With HA or live migration between hosts with different CPUs use the named model of the oldest host generation, e.g. `Haswell-noTSX-IBRS` or `Cascadelake-Server-noTSX` (list: Proxmox GUI, VM → Hardware → Processors). Avoid `x86-64-v3`: it hides `pclmulqdq` (AES-GCM/TLS in software, about 10× slower), `pcid` and `arch_capabilities` (the guest enables PTI, syscalls cost more) and the Spectre/MDS controls. A custom model from `cpu-models.conf` is written `custom-<name>` and needs `Mapping.Use` on `/mapping/cpu/<name>` (Proxmox VE 9, see [proxmox-permissions.md](proxmox-permissions.md)). On existing VMs a change takes effect after a power cycle, like `guest_agent`. |
+| `cpu_flags` | `[]` | Extra CPU flags for the model, e.g. `[+md-clear, +ssbd, +pdpe1gb]` with `Haswell-noTSX-IBRS`. Proxmox allows only a fixed set (`md-clear`, `pcid`, `spec-ctrl`, `ssbd`, `ibpb`, `pdpe1gb`, `aes`, …); preflight checks them against the host. |
 | `bios` | `ovmf` | `ovmf` (UEFI, no pre-enrolled keys) or `seabios` |
 | `machine` | `q35` | QEMU machine type |
 | `tmp_dir` | `""` | local temporary directory, used as `TMPDIR` by okd-pve and every tool it starts: tool downloads, openshift-install. Needs ~2 GiB. Relative paths are relative to the cluster directory, e.g. `.tmp`. Default `$TMPDIR` or `/tmp`. The ISO is uploaded straight from the cluster directory, without a local copy |

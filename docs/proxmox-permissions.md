@@ -55,6 +55,17 @@ for who in "--users terraform-okd@pve" "--tokens terraform-okd@pve!okd"; do
 done
 ```
 
+A custom CPU model (`proxmox.cpu_type: custom-<name>`, defined in
+`/etc/pve/virtual-guest/cpu-models.conf`) needs `Mapping.Use` on
+`/mapping/cpu/<name>` on Proxmox VE 9; without it setting the CPU type fails
+with HTTP 403:
+
+```bash
+for who in "--users terraform-okd@pve" "--tokens terraform-okd@pve!okd"; do
+  pveum acl modify /mapping/cpu/<name> $who --roles PVEMappingUser
+done
+```
+
 `Datastore.Allocate` also allows changing the configuration of *that*
 storage. Grant it only on the ISO storage; a dedicated directory storage for
 installer ISOs keeps the blast radius small.

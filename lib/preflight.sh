@@ -14,6 +14,7 @@ PF_PASS=0
 PF_WARN=0
 PF_FAIL=0
 PF_PVE_OK=0
+PF_PVE_VERSION=""
 # Names of this cluster's VMs that already exist (resumed create).
 declare -gA PF_OWNED_VMIDS=()
 pf_capacity_fail=()
@@ -271,6 +272,7 @@ pf_proxmox() {
 		return
 	fi
 	PF_PVE_OK=1
+	PF_PVE_VERSION=${ver}
 	pf PASS "API reachable, token valid (Proxmox VE ${ver})"
 	if version_ge "${ver}" "${PVE_MIN_VERSION}"; then
 		pf PASS "Proxmox VE ${ver} is supported"
@@ -404,6 +406,12 @@ pf_privileges() {
 	done
 	checks+=("/sdn/zones/localnetwork/$(cfg '.proxmox.bridge'):${PF_PRIVS_BRIDGE[*]}")
 	[[ $(cfg '.proxmox.ha.enabled') == true ]] && checks+=("/:${PF_PRIVS_HA[*]}")
+	# Proxmox VE 9 checks Mapping.Use on the model before it sets a custom CPU type.
+	local type
+	type=$(cfg '.proxmox.cpu_type')
+	if [[ ${type} == custom-* ]] && version_ge "${PF_PVE_VERSION:-0}" 9; then
+		checks+=("/mapping/cpu/${type#custom-}:Mapping.Use")
+	fi
 
 	local entry have
 	for entry in $(printf '%s\n' "${checks[@]}" | sort -u | tr ' ' ','); do
@@ -423,6 +431,9 @@ pf_privileges() {
 		elif [[ ${path} == / ]]; then
 			pf FAIL "Missing privileges on / for proxmox.ha: ${missing[*]}" \
 				"pveum acl modify / --tokens '<token>' --roles <role with Sys.Audit,Sys.Console> --propagate 0, or set proxmox.ha.enabled: false."
+		elif [[ ${path} == /mapping/cpu/* ]]; then
+			pf FAIL "Missing Mapping.Use on ${path} for cpu_type ${type}" \
+				"Proxmox VE 9 needs it to set a custom CPU model: pveum acl modify ${path} --tokens '<token>' --roles PVEMappingUser (with privilege separation also --users)."
 		elif [[ ${path} == /sdn/* ]]; then
 			pf WARN "Missing ${missing[*]} on ${path}" \
 				"Needed to attach VMs to bridge $(cfg '.proxmox.bridge'): pveum acl modify ${path} --tokens '<token>' --roles PVESDNUser"
@@ -537,8 +548,11 @@ pf_bridge() {
 }
 
 # SCOS 9 needs x86-64-v2, SCOS 10 (CentOS Stream 10) needs x86-64-v3.
+# The generic x86-64-v* models expose only their ABI level (plus AES):
+# no pclmulqdq (AES-GCM, CRC32 in software), no pcid/invpcid and no
+# arch_capabilities (the guest enables PTI), no Spectre/MDS controls.
 pf_cpu_model() {
-	local type h flags missing f
+	local type h flags missing f allowed
 	type=$(cfg '.proxmox.cpu_type')
 	case ${type} in
 	kvm64 | qemu64 | kvm32 | qemu32)
@@ -550,7 +564,24 @@ pf_cpu_model() {
 		pf WARN "CPU type ${type}: SCOS based on CentOS Stream 10 requires x86-64-v3" \
 			"Use host or x86-64-v3 unless your hosts lack AVX2."
 		;;
+	x86-64-v3 | x86-64-v4)
+		pf WARN "CPU type ${type} hides host features: pclmulqdq (AES-GCM/TLS several times slower), pcid (the guest's PTI costs more) and the Spectre/MDS controls" \
+			"Use host, or with HA/live migration the named model of the oldest host generation, e.g. cpu_type Haswell-noTSX-IBRS with cpu_flags [+md-clear, +ssbd, +pdpe1gb]."
+		;;
 	esac
+	# Proxmox accepts only a fixed set of extra flags (capabilities/qemu/cpu-flags).
+	local -a cflags=()
+	mapfile -t cflags < <(cfg '.proxmox.cpu_flags // [] | .[]')
+	if ((${#cflags[@]})); then
+		allowed=$(pve_api "/nodes/${1:-}/capabilities/qemu/cpu-flags" 2>/dev/null | jq -r '[.[]?.name] | join(" ")') || allowed=""
+		for f in "${cflags[@]}"; do
+			if [[ ! ${f} =~ ^[+-][a-z0-9-]+$ ]]; then
+				pf FAIL "cpu_flags: ${f} is not +flag or -flag" "Example: cpu_flags: [+md-clear, +ssbd]"
+			elif [[ -n ${allowed} && " ${allowed} " != *" ${f:1} "* ]]; then
+				pf FAIL "cpu_flags: Proxmox does not allow ${f:1}" "Allowed: ${allowed}"
+			fi
+		done
+	fi
 	[[ ${type} == host || ${type} == x86-64-v3 || ${type} == x86-64-v4 ]] || return 0
 	for h in "$@"; do
 		flags=$(pve_node_status "${h}" 2>/dev/null | jq -r '.cpuinfo.flags // empty') || true
@@ -585,7 +616,7 @@ pf_ha() {
 	done
 	if [[ $(cfg '.proxmox.cpu_type') == host ]]; then
 		pf WARN "HA: cpu_type host; live migration fails between hosts with different CPUs" \
-			"Set proxmox.cpu_type to a named model such as x86-64-v3."
+			"Set proxmox.cpu_type to the named model of the oldest host generation, e.g. Haswell-noTSX-IBRS."
 	fi
 	count=$(pve_nodes 2>/dev/null | jq 'length' 2>/dev/null) || count=0
 	if ((count == 2)); then

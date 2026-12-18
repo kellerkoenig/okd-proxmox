@@ -42,6 +42,7 @@ proxmox:
   vmid_block: 20
   mac_prefix: "02:00:00"
   cpu_type: host
+  cpu_flags: []
   bios: ovmf
   machine: q35
   # Local directories on the machine that runs okd-pve. Relative paths are

@@ -57,6 +57,7 @@ resource "proxmox_virtual_environment_vm" "node" {
     sockets = 1
     cores   = each.value.cpu
     type    = var.cpu_type
+    flags   = length(var.cpu_flags) > 0 ? var.cpu_flags : null
   }
 
   # No ballooning: OKD nodes must see fixed memory.
