@@ -34,6 +34,32 @@ setup() {
 	assert_equal "$(yq -r '.pullSecret | fromjson | .auths | keys | .[0]' "${BATS_TEST_TMPDIR}/ic.yaml")" registry.example.com
 }
 
+@test "install-config: noProxy gets \".<domain>\" for domain entries (Rust clients such as Vector)" {
+	local ic=${BATS_TEST_TMPDIR}/ic.yaml
+	yq_set '.proxy = {"httpProxy": "http://proxy.example.net:3128", "noProxy": "localhost,198.51.100.0/24,::1/128,example.com,a.example.com,example.org,b.c.example.org,.apps.example.net,registry.example.net:5000,*.wild.example.net,192.0.2.0/24"}' "${CLUSTER}/install-config.yaml"
+	load_cluster
+	render_install_config "${ic}"
+	assert_equal "$(yq -r '.proxy.noProxy' "${ic}")" \
+		"localhost,198.51.100.0/24,::1/128,example.com,a.example.com,example.org,b.c.example.org,.apps.example.net,registry.example.net:5000,*.wild.example.net,192.0.2.0/24,.example.com,.example.org"
+	# idempotent: a list that has them already stays as it is
+	yq_set ".proxy.noProxy = \"$(yq -r '.proxy.noProxy' "${ic}")\"" "${CLUSTER}/install-config.yaml"
+	load_cluster
+	render_install_config "${ic}"
+	assert_equal "$(yq -r '.proxy.noProxy' "${ic}")" "$(yq -r '.proxy.noProxy' "${CLUSTER}/install-config.yaml")"
+}
+
+@test "install-config: noProxy is left alone without a proxy or without entries" {
+	local ic=${BATS_TEST_TMPDIR}/ic.yaml
+	yq_set '.proxy = {"noProxy": "example.com"}' "${CLUSTER}/install-config.yaml"
+	load_cluster
+	render_install_config "${ic}"
+	assert_equal "$(yq -r '.proxy.noProxy' "${ic}")" example.com
+	yq_set '.proxy = {"httpsProxy": "http://proxy.example.net:3128"}' "${CLUSTER}/install-config.yaml"
+	load_cluster
+	render_install_config "${ic}"
+	assert_equal "$(yq -r '.proxy.noProxy' "${ic}")" null
+}
+
 @test "install-config: missing SSH key is a configuration error" {
 	rm -f "${HOME}/.ssh/id_ed25519.pub"
 	run render_install_config "${BATS_TEST_TMPDIR}/ic.yaml"

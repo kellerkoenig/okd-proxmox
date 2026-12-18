@@ -94,11 +94,11 @@ _auth_file() {
 	yq_set '.proxy = {"httpProxy": "http://proxy.example.net:3128", "httpsProxy": "http://proxy.example.net:3128", "noProxy": ".example.org,example.com"}' "${CLUSTER}/install-config.yaml"
 	load_cluster
 	render_install_config "${IC}"
-	assert_equal "$(yq -r '.proxy.noProxy' "${IC}")" ".example.org,example.com"
+	assert_equal "$(yq -r '.proxy.noProxy' "${IC}")" ".example.org,example.com,.example.com"
 	yq_set '.proxy.noProxy = "198.51.100.0/24,quay-cache.example.com"' "${CLUSTER}/install-config.yaml"
 	load_cluster
 	render_install_config "${IC}"
-	assert_equal "$(yq -r '.proxy.noProxy' "${IC}")" "198.51.100.0/24,quay-cache.example.com,cache.example.com"
+	assert_equal "$(yq -r '.proxy.noProxy' "${IC}")" "198.51.100.0/24,quay-cache.example.com,.quay-cache.example.com,cache.example.com"
 	# the source file is not modified
 	assert_equal "$(yq -r '.proxy.noProxy' "${CLUSTER}/install-config.yaml")" "198.51.100.0/24,quay-cache.example.com"
 }

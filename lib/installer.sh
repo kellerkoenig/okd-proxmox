@@ -43,6 +43,53 @@ render_install_config() {
 	' "${INSTALL_CONFIG_FILE}" >"${out}"
 	chmod 600 "${out}"
 	mirrors_render_install_config "${out}"
+	render_no_proxy "${out}"
+}
+
+# render_no_proxy <file>: proxy.noProxy of a rendered install-config.yaml,
+# when a proxy is set: the entries of the source file, ".<domain>" for every
+# domain entry (no_proxy_with_subdomains) and the mirror hosts it does not
+# cover yet (mirrors_no_proxy).
+render_no_proxy() {
+	local f=$1 np
+	[[ -n $(ic '.proxy.httpProxy') || -n $(ic '.proxy.httpsProxy') ]] || return 0
+	np=$(no_proxy_with_subdomains "$(ic '.proxy.noProxy')")
+	mirrors_enabled && np=$(mirrors_no_proxy "${np}")
+	[[ -n ${np} ]] || return 0
+	NP=${np} yq -i '.proxy.noProxy = strenv(NP)' "${f}"
+}
+
+# no_proxy_with_subdomains <no-proxy-list>: the list plus ".<domain>" for
+# every domain entry without a leading "." that no such entry covers yet.
+# Go (CRI-O, kubelet, operators) and curl exempt the subdomains of
+# "example.com" as well, Rust clients such as Vector (the log collector of
+# Logging 6) only those of ".example.com"; without the extra entry Vector
+# sends requests to a subdomain through the proxy. IP addresses, CIDR blocks,
+# host:port and "*." entries stay as they are.
+no_proxy_with_subdomains() {
+	local list=$1 e d covered
+	local -a entries domains=()
+	IFS=, read -ra entries <<<"${list}"
+	for e in "${entries[@]+"${entries[@]}"}"; do
+		e=${e//[[:space:]]/}
+		[[ ${e} == *.* && ${e} =~ [A-Za-z] && ${e} != [.*]* && ${e} != */* && ${e} != *:* ]] || continue
+		domains+=("${e}")
+	done
+	# Parent domains first: ".example.com" then covers "a.example.com".
+	while IFS= read -r d; do
+		[[ -n ${d} ]] || continue
+		covered=false
+		IFS=, read -ra entries <<<"${list}"
+		for e in "${entries[@]}"; do
+			e=${e//[[:space:]]/}
+			[[ ${e} == .?* && (${d} == "${e#.}" || ${d} == *"${e}") ]] && covered=true && break
+		done
+		${covered} || list=${list},.${d}
+	done < <(for d in "${domains[@]+"${domains[@]}"}"; do
+		e=${d//[^.]/}
+		printf '%d %s\n' "${#e}" "${d}"
+	done | sort -s -n -k1,1 | cut -d' ' -f2-)
+	printf '%s' "${list}"
 }
 
 # render_agent_config <out-file>: agent-config.yaml generated from the node

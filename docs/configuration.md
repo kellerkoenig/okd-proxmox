@@ -34,6 +34,16 @@ Filled in by `okd-pve` (in the generated copy only):
 missing. With `registry_mirrors`, also `imageDigestSources`, the mirror
 hosts in `proxy.noProxy` and the mirror credentials in `pullSecret`.
 
+With a proxy, every domain in `proxy.noProxy` without a leading dot also
+gets an entry with one: `example.com` adds `.example.com`, unless such an
+entry already covers it. Go programs (CRI-O, kubelet, the operators) and
+curl exempt the subdomains of `example.com` anyway; Rust programs such as
+Vector, the log collector of OpenShift Logging 6, only exempt them for
+`.example.com` and would otherwise send requests to
+`logs.example.com` through the proxy. On a running cluster, add the entries
+to `spec.noProxy` of `proxy/cluster` yourself (the MCO then reboots every
+node).
+
 ## proxmox.conf
 
 | Key | Example | Notes |
