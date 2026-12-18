@@ -128,6 +128,15 @@ _auth_file() {
 	assert_equal "$(yq -r '.pullSecret | fromjson | .auths | keys | join(" ")' "${IC}")" "fake quay-cache.example.com"
 }
 
+@test "auth_file entries for registries that are no mirrors reach the pull secret too" {
+	_mirrors
+	jq -n '{auths: {"quay-cache.example.com": {auth: "bWlycm9yOnNlY3JldA=="}, "apps.example.com": {auth: "cHVsbDpzZWNyZXQ="}}}' >"${CLUSTER}/mirror-auth.json"
+	yq_set '.registry_mirrors.auth_file = "mirror-auth.json"'
+	load_cluster
+	render_install_config "${IC}"
+	assert_equal "$(yq -r '.pullSecret | fromjson | .auths["apps.example.com"].auth | @base64d' "${IC}")" "pull:secret"
+}
+
 @test "username and password from cluster.yaml become pull secret entries for every mirror" {
 	_mirrors
 	yq_set '.registry_mirrors.username = "svc" | .registry_mirrors.password = "pw-cluster-yaml"'

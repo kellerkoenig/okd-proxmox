@@ -42,7 +42,7 @@ registry_mirrors:
 | `mirror` | – | host with optional port and path that serves the same repositories: `quay.io/okd/scos-release` becomes `<mirror>/okd/scos-release` |
 | `fallback` | `false` | `false`: never contact the source (`NeverContactSource`); an image that the mirror cannot deliver fails to pull. `true`: try the mirror first, then the source. Set it globally or per entry. |
 | `username`, `password` | `""` | one login for every mirror; an entry can set its own `username`/`password`. `$OKD_PVE_MIRROR_PASSWORD` overrides `password` (not an entry's own). Empty for anonymous mirrors |
-| `auth_file` | `""` | alternatively or in addition: auth.json (`podman login --authfile`) with credentials per mirror host |
+| `auth_file` | `""` | alternatively or in addition: auth.json (`podman login --authfile`) with credentials per mirror host; entries for other registries are copied too |
 
 Without fallback the mirror must deliver every image of that source. Run
 `okd-pve preflight` first: it checks every mirror host from your
@@ -94,6 +94,15 @@ cd clusters/<name>
 podman login --authfile mirror-auth.json quay-cache.example.com
 chmod 600 mirror-auth.json
 # cluster.yaml: registry_mirrors.auth_file: mirror-auth.json
+```
+
+The auth.json can also hold registries that are no mirrors, such as the
+registry with your own application images: okd-pve copies every entry into
+the pull secret, at `create` and with `okd-pve mirrors apply`.
+
+```bash
+podman login --authfile mirror-auth.json apps-registry.example.com
+okd-pve --dir clusters/<name> mirrors apply   # running cluster: no reboot
 ```
 
 For the same mirror, `username`/`password` win over `auth_file`. Your Red
