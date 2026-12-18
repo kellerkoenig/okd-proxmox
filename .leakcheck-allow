@@ -54,6 +54,7 @@ docs\.renovatebot\.com
 ([a-z0-9-]+\.)*ceph\.com
 ([a-z0-9-]+\.)*devfile\.io
 ([a-z0-9-]+\.)*argoproj\.io
+([a-z0-9-]+\.)*infinispan\.org
 ([a-z0-9-]+\.)*sinextra\.dev
 # --- Test token (fake)
 terraform-okd@pve!okd=11111111-2222-3333-4444-555555555555

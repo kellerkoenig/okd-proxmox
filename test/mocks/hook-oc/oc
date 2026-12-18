@@ -22,7 +22,7 @@ case ${args} in
 *" get packagemanifests "*)
 	jq -n '{items: ([ "cluster-logging", "cluster-kube-descheduler-operator", "clusterresourceoverride",
 		"openshift-cert-manager-operator", "cert-manager-operator", "web-terminal", "local-storage-operator",
-		"odf-operator", "openshift-gitops-operator", "gitops-operator" ] | map({metadata: {name: .},
+		"odf-operator", "openshift-gitops-operator", "gitops-operator", "infinispan" ] | map({metadata: {name: .},
 		status: {defaultChannel: "stable", channels: [{name: "stable", currentCSVDesc: {installModes: [
 		{type: "OwnNamespace", supported: true}, {type: "AllNamespaces", supported: true}]}}]}}))}'
 	;;
