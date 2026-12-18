@@ -17,7 +17,8 @@
 #  mirrorSourcePolicy"), so the bootstrap machine-config-controller would
 #  crash and the masters would never get their Ignition config. create sets
 #  the policies on both sets after the installation (mirrors_cluster_sync);
-#  - the mirror hosts into proxy.noProxy when a proxy is set;
+#  - the mirror hosts into proxy.noProxy when a proxy is set (through
+#    render_no_proxy in lib/installer.sh);
 #  - the mirror credentials (registry_mirrors username/password and
 #    auth_file) into the pull secret.
 # 'okd-pve mirrors apply' brings a running cluster to the same state.
@@ -217,15 +218,13 @@ mirrors_no_proxy() {
 	printf '%s' "${list}"
 }
 
-# mirrors_render_install_config <file>: add imageDigestSources and the
-# mirror hosts in proxy.noProxy to a rendered install-config.yaml.
+# mirrors_render_install_config <file>: add imageDigestSources to a
+# rendered install-config.yaml. The mirror hosts in proxy.noProxy come from
+# render_no_proxy (lib/installer.sh).
 mirrors_render_install_config() {
 	local f=$1
 	mirrors_enabled || return 0
 	IDS=$(mirrors_digest_sources --no-policy) yq -i '.imageDigestSources = (strenv(IDS) | from_json) | (.imageDigestSources | ...) style=""' "${f}"
-	if [[ -n $(ic '.proxy.httpProxy') || -n $(ic '.proxy.httpsProxy') ]]; then
-		NP=$(mirrors_no_proxy "$(ic '.proxy.noProxy')") yq -i '.proxy.noProxy = strenv(NP)' "${f}"
-	fi
 }
 
 # mirror_auth_for <host>: the base64 user:password for host from the pull
