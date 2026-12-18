@@ -130,6 +130,18 @@ setup() {
 	assert_output "clusterresourceoverride stable cro my-catalog"
 }
 
+@test "a catalog entry can name its own source, overrides still win" {
+	local profile
+	for profile in redhat okderators; do
+		OKD_PVE_CATALOG_PROFILE=${profile}
+		run operator_coordinates infinispan
+		assert_output "infinispan @default openshift-operators community-operators"
+	done
+	OKD_PVE_OP_INFINISPAN_PACKAGE=datagrid OKD_PVE_OP_INFINISPAN_SOURCE=redhat-operators
+	run operator_coordinates infinispan
+	assert_output "datagrid @default openshift-operators redhat-operators"
+}
+
 @test "infra_tolerations_json matches the configured taint" {
 	OKD_PVE_INFRA_TAINT_KEY=example.com/infra OKD_PVE_INFRA_TAINT_VALUE=yes OKD_PVE_INFRA_TAINT_EFFECTS="NoSchedule NoExecute" \
 		run infra_tolerations_json

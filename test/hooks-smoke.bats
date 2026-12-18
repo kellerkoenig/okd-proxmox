@@ -125,6 +125,56 @@ SH
 	assert_output '"podResourceOverride":{"spec":{"memoryRequestToLimitPercent":25,"cpuRequestToLimitPercent":10}'
 }
 
+@test "the Infinispan hook subscribes from community-operators for all namespaces" {
+	export OKD_PVE_CATALOG_PROFILE=redhat
+	run_hook 57-operator-infinispan.sh
+	assert_success
+	run sed -n '/kind: Subscription/,/installPlanApproval/p' "${MOCK_LOG}"
+	assert_output --partial "namespace: openshift-operators"
+	assert_output --partial "source: community-operators"
+	assert_output --partial "channel: stable"
+	run grep -c "kind: OperatorGroup" "${MOCK_LOG}"
+	assert_output 0
+}
+
+@test "the Infinispan hook follows a pinned channel" {
+	export OKD_PVE_CATALOG_PROFILE=redhat OKD_PVE_OP_INFINISPAN_CHANNEL=2.3.x HOOK_OC=${OKD_PVE_ROOT}/test/mocks/hook-oc/oc
+	mkdir -p "${BATS_TEST_TMPDIR}/bin"
+	cat >"${BATS_TEST_TMPDIR}/bin/oc" <<'SH'
+#!/usr/bin/env bash
+case " $* " in
+*" get packagemanifests "*)
+	jq -n '{items: [{metadata: {name: "infinispan"}, status: {defaultChannel: "stable",
+		channels: (["2.3.x", "stable"] | map({name: ., currentCSVDesc: {installModes: [{type: "AllNamespaces", supported: true}]}}))}}]}'
+	;;
+*) exec "${HOOK_OC}" "$@" ;;
+esac
+SH
+	chmod +x "${BATS_TEST_TMPDIR}/bin/oc"
+	PATH=${BATS_TEST_TMPDIR}/bin:${PATH} run_hook 57-operator-infinispan.sh
+	assert_success
+	run sed -n '/kind: Subscription/,/installPlanApproval/p' "${MOCK_LOG}"
+	assert_output --partial "channel: 2.3.x"
+}
+
+@test "the Infinispan hook warns when the catalog lacks the package" {
+	export OKD_PVE_CATALOG_PROFILE=redhat HOOK_OC=${OKD_PVE_ROOT}/test/mocks/hook-oc/oc
+	mkdir -p "${BATS_TEST_TMPDIR}/bin"
+	cat >"${BATS_TEST_TMPDIR}/bin/oc" <<'SH'
+#!/usr/bin/env bash
+case " $* " in
+*" get packagemanifests "*) echo '{"items":[]}' ;;
+*) exec "${HOOK_OC}" "$@" ;;
+esac
+SH
+	chmod +x "${BATS_TEST_TMPDIR}/bin/oc"
+	PATH=${BATS_TEST_TMPDIR}/bin:${PATH} run_hook 57-operator-infinispan.sh
+	assert_failure 2
+	assert_output --partial "package infinispan is not in catalog community-operators"
+	run grep -qs "kind: Subscription" "${MOCK_LOG}"
+	assert_failure
+}
+
 @test "the etcd backup hook uses the retain class, runs on control plane nodes and takes a first backup" {
 	export ETCD_BACKUP_TIMEZONE=Europe/Berlin ETCD_BACKUP_KEEP=5
 	run_hook 56-etcd-backup.sh

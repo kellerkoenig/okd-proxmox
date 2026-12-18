@@ -110,7 +110,7 @@ from:
 Override any single value: `OKD_PVE_OP_<KEY>_PACKAGE`, `_CHANNEL`,
 `_NAMESPACE`, `_SOURCE`, with key e.g. `LOGGING`, `DESCHEDULER`,
 `CERT_MANAGER`, `WEB_TERMINAL`, `CLUSTER_RESOURCE_OVERRIDE`,
-`LOCAL_STORAGE`, `ODF`, `GITOPS`. Pin channels for reproducible operator
+`LOCAL_STORAGE`, `ODF`, `GITOPS`, `INFINISPAN`. Pin channels for reproducible operator
 versions; `@default` follows the catalog.
 
 ## Built-in example hooks
@@ -131,6 +131,7 @@ versions; `@default` follows the catalog.
 | `54-operator-web-terminal` | Web Terminal + idle timeout |
 | `55-eventrouter` | event router (plain manifests, no operator exists) |
 | `56-etcd-backup` | daily etcd backup (CronJob on a control plane node, `cluster-backup.sh`) on a PVC, alerts for failed or missing backups; see [etcd-backup.md](etcd-backup.md) |
+| `57-operator-infinispan` | Infinispan operator from `community-operators` for all namespaces (needs `OPERATORHUB_ENABLE=community-operators`); warns if the catalog lacks the package. Pin the channel to the Infinispan server version of your clusters, e.g. `OKD_PVE_OP_INFINISPAN_CHANNEL=2.3.x` |
 | `60-gitops` | GitOps operator (Argo CD) on the infra nodes and, with `GITOPS_REPO_URL`, one bootstrap Application ("app of apps"); see [GitOps bootstrap](#gitops-bootstrap-60-gitops) |
 | `80-oauth-oidc.sh.example` | pattern: OIDC identity provider |
 | `81-inventory-serviceaccount.sh.example` | pattern: read-only service account + token for an inventory |

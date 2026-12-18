@@ -19,8 +19,8 @@
 [[ -n ${_OKD_PVE_CATALOG_LOADED:-} ]] && return 0
 _OKD_PVE_CATALOG_LOADED=1
 
-# key -> "package channel namespace" per profile. "-" = not available.
-# key -> "package channel namespace" per profile. "-" = not available.
+# key -> "package channel namespace [source]" per profile. "-" = not
+# available. Without a source the profile's default catalog is used.
 # "@default" = the package's default channel in the catalog; pin a channel
 # with OKD_PVE_OP_<KEY>_CHANNEL when you need reproducible operator versions.
 declare -gA _CATALOG_REDHAT=(
@@ -32,6 +32,7 @@ declare -gA _CATALOG_REDHAT=(
 	["local-storage"]="local-storage-operator @default openshift-local-storage"
 	["odf"]="odf-operator @default openshift-storage"
 	["gitops"]="openshift-gitops-operator @default openshift-gitops-operator"
+	["infinispan"]="infinispan @default openshift-operators community-operators"
 )
 declare -gA _CATALOG_OKDERATORS=(
 	["logging"]="cluster-logging @default openshift-logging"
@@ -42,6 +43,7 @@ declare -gA _CATALOG_OKDERATORS=(
 	["local-storage"]="local-storage-operator @default openshift-local-storage"
 	["odf"]="odf-operator @default openshift-storage"
 	["gitops"]="gitops-operator @default openshift-gitops-operator"
+	["infinispan"]="infinispan @default openshift-operators community-operators"
 )
 
 catalog_profile() {
@@ -66,12 +68,12 @@ operator_coordinates() {
 	redhat) entry=${_CATALOG_REDHAT[${key}]:-} ;;
 	*) entry=${_CATALOG_OKDERATORS[${key}]:-} ;;
 	esac
-	read -r pkg channel ns <<<"${entry}"
+	read -r pkg channel ns source <<<"${entry}"
 	local v
 	v=${env_key}_PACKAGE && pkg=${!v:-${pkg}}
 	v=${env_key}_CHANNEL && channel=${!v:-${channel}}
 	v=${env_key}_NAMESPACE && ns=${!v:-${ns}}
-	v=${env_key}_SOURCE && source=${!v:-$(catalog_default_source)}
+	v=${env_key}_SOURCE && source=${!v:-${source:-$(catalog_default_source)}}
 	[[ -n ${pkg} && ${pkg} != - && -n ${channel} && -n ${ns} ]] || return 1
 	printf '%s %s %s %s\n' "${pkg}" "${channel}" "${ns}" "${source}"
 }
