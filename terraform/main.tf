@@ -132,6 +132,10 @@ resource "proxmox_virtual_environment_vm" "node" {
     ignore_changes = [
       # Proxmox may report extra tags set by admins.
       description,
+      # The configured host is where the VM is created. Proxmox may move it
+      # later (live migration, HA); the provider reads the new node, and a
+      # changed node_name would destroy and recreate the VM.
+      node_name,
     ]
   }
 }

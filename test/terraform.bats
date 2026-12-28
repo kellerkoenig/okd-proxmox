@@ -185,6 +185,13 @@ _iso_stubs() {
 	assert_success
 }
 
+@test "a VM moved to another Proxmox host is not recreated" {
+	# node_name forces a new VM in the provider; Proxmox migration or HA
+	# changes it outside OpenTofu.
+	run sed -n '/^resource "proxmox_virtual_environment_vm" "node"/,/^}/{/ignore_changes/,/]/p}' "${OKD_PVE_ROOT}/terraform/main.tf"
+	assert_output --partial "node_name,"
+}
+
 @test "a Proxmox task is polled on the node named in its UPID" {
 	POLLS=${BATS_TEST_TMPDIR}/polls
 	pve_api() {
