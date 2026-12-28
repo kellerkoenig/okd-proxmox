@@ -22,6 +22,7 @@
 # XML namespace (SVG images)
 www\.w3\.org
 quay\.io
+registry\.ci\.openshift\.org
 registry\.redhat\.io
 registry\.access\.redhat\.com
 registry\.connect\.redhat\.com

@@ -17,9 +17,11 @@ and rate limits no longer apply. Mirrors are optional; without
 | `registry.redhat.io` | Red Hat operator catalogs and operator images (catalog profile `redhat`) |
 | `registry.access.redhat.com` | UBI images, e.g. the storage test pod |
 | `registry.connect.redhat.com` | certified operators (`certified-operators` catalog) |
+| `registry.ci.openshift.org` | OKD 5 updates: the update graph (`stable-scos-5.x`) names `registry.ci.openshift.org/origin/release-5-scos`, with the same digests as `quay.io/okd/scos-release`; okd-pve maps it to your `quay.io` mirror (see [What okd-pve does](#what-okd-pve-does)) |
+| `ghcr.io`, `registry.k8s.io` | storage backend `proxmox-csi`: `ghcr.io/sergelogvinov/proxmox-csi-*` and the CSI sidecars from `registry.k8s.io/sig-storage`; backend `nfs`: `registry.k8s.io/sig-storage/nfs-subdir-external-provisioner` |
 
-Sources without a mirror are pulled directly, as before. Storage backends
-and your own hooks may need more (`registry.k8s.io`, `ghcr.io`, ...).
+Sources without a mirror are pulled directly, as before. Your own hooks
+and applications may need more.
 
 ## Configuration
 
@@ -124,6 +126,7 @@ On `create`, the mirrors are Pre-Boot, so no node reboots for them later:
 | Where | What |
 |---|---|
 | generated `install-config.yaml` | `imageDigestSources` without `sourcePolicy` (see above). The agent installer puts them into the live ISO and creates the ImageDigestMirrorSet `image-digest-mirror`, used for images pulled by digest (release payload). Entries you already have in `install-config.yaml` are kept. When a mirror covers `quay.io` (or `quay.io/okd`), okd-pve adds exact entries for `quay.io/okd/scos-release` and `quay.io/okd/scos-content` with the same mirror: `openshift-install` only recognizes a release mirror whose source names the release repository exactly (otherwise it warns "should have at least one source field matching the releaseImage"). |
+| OKD 5 updates | `registry.ci.openshift.org/origin/release-<major>-scos` gets the mirror of `quay.io/okd/scos-release` in the same ImageDigestMirrorSet, always with fallback (`AllowContactingSource`): the update graph of OKD 5 names that repository, and without the entry the nodes would pull every update from there directly. Your own entry for `registry.ci.openshift.org` wins. Running clusters get it with `okd-pve mirrors apply`. |
 | extra manifest | ImageTagMirrorSet `image-tag-mirror` without policy, used for images pulled by tag (catalogs, hook and storage images) |
 | after the installation (step 11) | the `mirrorSourcePolicy` from `fallback` on both sets, in one `oc apply`, like `okd-pve mirrors apply`; then `create` waits for the MachineConfigPools (no reboot; the MCO may drain the nodes one at a time) |
 | `proxy.noProxy` | mirror hosts that `noProxy` does not cover yet are appended, when a proxy is set |

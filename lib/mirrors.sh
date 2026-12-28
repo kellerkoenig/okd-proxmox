@@ -140,24 +140,49 @@ mirrors_merge_auth() {
 # mirrors_digest_sources adds these repositories to a mirror that covers them.
 MIRRORS_RELEASE_REPOS=("${OKD_RELEASE_IMAGE_REPO}" quay.io/okd/scos-content)
 
+# mirrors_release_aliases: [{source, repo}], repositories that serve the same
+# release images as repo. The update graph of OKD 5 (stable-scos-5.x) points
+# to registry.ci.openshift.org/origin/release-5-scos; the same digests are in
+# quay.io/okd/scos-release, so a mirror of that repository serves updates
+# too. OKD 4 updates come from quay.io/okd/scos-release itself.
+mirrors_release_aliases() {
+	local major
+	major=$(cfg '.okd.version' | sed -nE 's/^([0-9]+)\..*/\1/p')
+	if [[ -n ${major} ]] && ((major >= 5)); then
+		jq -cn --arg s "registry.ci.openshift.org/origin/release-${major}-scos" --arg r "${OKD_RELEASE_IMAGE_REPO}" '[{source: $s, repo: $r}]'
+	else
+		echo '[]'
+	fi
+}
+
 # mirrors_digest_sources: imageDigestSources for install-config.yaml: the
 # entries already in install-config.yaml, then the configured mirrors, then
 # an exact entry for every release repository a configured mirror covers
 # (e.g. quay.io -> quay-cache.example.com also gives quay.io/okd/scos-release
-# -> quay-cache.example.com/okd/scos-release).
+# -> quay-cache.example.com/okd/scos-release), then the release aliases
+# (mirrors_release_aliases) with the mirror of their repository. An alias
+# allows its source: an update is not blocked when the mirror cannot
+# deliver, and without the entry the nodes would pull from it anyway. A
+# configured mirror that covers the alias source wins.
 #
 # mirrors_digest_sources --no-policy: the same without sourcePolicy (Pre-Boot,
 # see the top of this file).
 mirrors_digest_sources() {
 	local strip=false
 	[[ ${1:-} == --no-policy ]] && strip=true
-	jq -c --argjson strip "${strip}" --argjson m "$(mirrors_json)" --argjson repos "$(printf '%s\n' "${MIRRORS_RELEASE_REPOS[@]}" | jq -R . | jq -sc .)" '
+	jq -c --argjson strip "${strip}" --argjson m "$(mirrors_json)" --argjson repos "$(printf '%s\n' "${MIRRORS_RELEASE_REPOS[@]}" | jq -R . | jq -sc .)" \
+		--argjson aliases "$(mirrors_release_aliases)" '
+		def covering($repo): [$m[] | select(.source as $s | $s == $repo or ($repo | startswith($s + "/")))]
+			| sort_by(.source | length) | last // empty;
 		((.imageDigestSources // []) + [$m[] | {source, mirrors: [.mirror], sourcePolicy: .policy}]) as $ids
 		| $ids + [$repos[] as $repo
 			| select(all($ids[]; .source != $repo))
-			| [$m[] | select(.source as $s | $s == $repo or ($repo | startswith($s + "/")))]
-			| sort_by(.source | length) | last // empty
+			| covering($repo)
 			| . as $e | {source: $repo, mirrors: [$e.mirror + ($repo | ltrimstr($e.source))], sourcePolicy: $e.policy}]
+		| . + [$aliases[] as $a
+			| select(all($ids[]; .source as $s | $a.source == $s or ($a.source | startswith($s + "/")) | not))
+			| covering($a.repo)
+			| . as $e | {source: $a.source, mirrors: [$e.mirror + ($a.repo | ltrimstr($e.source))], sourcePolicy: "AllowContactingSource"}]
 		| if $strip then map(del(.sourcePolicy)) else . end' "${INSTALL_CONFIG_JSON}"
 }
 
