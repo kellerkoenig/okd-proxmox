@@ -71,6 +71,42 @@ _auth_file() {
 	assert_equal "$(yq -r '.imageDigestSources[].source' "${IC}" | paste -sd' ')" "registry.redhat.io"
 }
 
+@test "OKD 5: updates from registry.ci.openshift.org use the mirror of quay.io/okd/scos-release" {
+	_mirrors
+	yq_set '.okd.version = "5.0.0-okd-scos.10"'
+	yq_set '.registry_mirrors.registries[0].fallback = false'
+	load_cluster
+	# the update graph of OKD 5 points there; the same digests are on quay.io;
+	# the source stays allowed so that an update is never blocked
+	assert_equal "$(mirrors_digest_sources | jq -c '[.[] | select(.source | startswith("registry.ci.openshift.org"))]')" \
+		'[{"source":"registry.ci.openshift.org/origin/release-5-scos","mirrors":["quay-cache.example.com/okd/scos-release"],"sourcePolicy":"AllowContactingSource"}]'
+	run mirrors_idms_yaml
+	assert_output --partial "source: registry.ci.openshift.org/origin/release-5-scos"
+	# Pre-Boot: in install-config.yaml too, without policy
+	render_install_config "${IC}"
+	assert_equal "$(yq -o json -I0 '[.imageDigestSources[] | select(.source | test("^registry.ci"))]' "${IC}")" \
+		'[{"source":"registry.ci.openshift.org/origin/release-5-scos","mirrors":["quay-cache.example.com/okd/scos-release"]}]'
+	# not in the ImageTagMirrorSet: release images are pulled by digest
+	run mirrors_itms_yaml
+	refute_output --partial "registry.ci.openshift.org"
+}
+
+@test "the release alias is left out for OKD 4, without a quay.io mirror and when configured" {
+	_mirrors
+	load_cluster
+	assert_equal "$(mirrors_digest_sources | jq '[.[] | select(.source | startswith("registry.ci"))] | length')" 0
+	yq_set '.okd.version = "5.0.0-okd-scos.10"'
+	yq_set '.registry_mirrors.registries = [{"source": "registry.redhat.io", "mirror": "redhat-cache.example.com"}]'
+	load_cluster
+	assert_equal "$(mirrors_digest_sources | jq '[.[] | select(.source | startswith("registry.ci"))] | length')" 0
+	# an own mirror for registry.ci.openshift.org wins
+	yq_set '.registry_mirrors.registries = [
+		{"source": "quay.io", "mirror": "quay-cache.example.com"},
+		{"source": "registry.ci.openshift.org", "mirror": "ci-cache.example.com"}]'
+	load_cluster
+	assert_equal "$(mirrors_digest_sources | jq -c '[.[] | select(.source | startswith("registry.ci")) | .mirrors[0]]')" '["ci-cache.example.com"]'
+}
+
 @test "registry_mirrors.fallback: true allows the source for every entry without its own setting" {
 	_mirrors true
 	yq_set '.registry_mirrors.registries[0].fallback = false'
