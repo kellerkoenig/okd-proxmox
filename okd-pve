@@ -380,14 +380,16 @@ cmd_create() {
 		state_step_mark iso-detached
 	fi
 
-	create_step 11 "Infra labels, taints and registry mirror policy"
+	create_step 11 "Infra labels, taints, registry mirror policy and update channel"
 	if ((DRY_RUN)); then
 		dry_run_note "would label/taint infra nodes: $(nodes_query '[.[] | select(.infra) | .name] | join(" ")')"
 		mirrors_enabled && dry_run_note "would set the mirrorSourcePolicy on the mirror sets and wait for the MachineConfigPools (as 'okd-pve mirrors apply')"
+		dry_run_note "would set the update channel of the major version if openshift-install set another one"
 	else
 		cluster_api_init
 		nodes_reconcile_labels
 		state_step_mark labels
+		update_channel_fix
 		# The Pre-Boot mirror sets have no mirrorSourcePolicy (lib/mirrors.sh).
 		if mirrors_enabled && ! state_step_done mirror-policy; then
 			log_info "Registry mirrors: setting the mirrorSourcePolicy from cluster.yaml (no reboot; the MCO may drain the nodes one at a time)"

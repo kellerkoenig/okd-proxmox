@@ -54,6 +54,7 @@ verify_once() {
 	fi
 	vf_infra "${nodes_json_k8s}" "${before_hooks}"
 	vf_mirrors
+	vf_update_channel
 	vf_debug_shell
 	if ((no_storage)) && [[ $(cfg '.storage.backend') != none ]]; then
 		vf SKIP "StorageClass check (storage is installed in the next step)"
@@ -61,6 +62,51 @@ verify_once() {
 		vf_storage
 	fi
 	((VF_FAIL == 0))
+}
+
+# update_channel_wanted <channel> <version>: the channel that offers
+# updates for <version> when <channel> names another major version
+# ("stable-scos-4" on OKD 5 -> "stable-scos-5"), nothing otherwise. Other
+# channels (none, custom names, a matching major version) stay as they are.
+update_channel_wanted() {
+	local channel=$1 major=${2%%.*}
+	[[ ${major} =~ ^[0-9]+$ && ${channel} =~ ^([a-z]+)-scos-([0-9]+)(\.[0-9]+)?$ ]] || return 0
+	[[ ${BASH_REMATCH[2]} == "${major}" ]] && return 0
+	printf '%s-scos-%s' "${BASH_REMATCH[1]}" "${major}"
+}
+
+# _update_channel: "<channel>|<version>|<wanted>" of the running cluster.
+_update_channel() {
+	local cv channel version
+	cv=$(oc get clusterversion version -o json --request-timeout=20s 2>/dev/null) || return 1
+	channel=$(jq -r '.spec.channel // ""' <<<"${cv}")
+	version=$(jq -r '.status.desired.version // ""' <<<"${cv}")
+	printf '%s|%s|%s\n' "${channel}" "${version}" "$(update_channel_wanted "${channel}" "${version}")"
+}
+
+# update_channel_fix: openshift-install sets the channel stable-scos-4 on
+# OKD 5 as well, where the update graph offers no updates; create sets the
+# channel of the major version.
+update_channel_fix() {
+	local channel version want
+	IFS='|' read -r channel version want < <(_update_channel) || {
+		log_warn "Cannot read the update channel (clusterversion)"
+		return 0
+	}
+	[[ -n ${want} ]] || return 0
+	run_logged oc patch clusterversion version --type merge -p "{\"spec\":{\"channel\":\"${want}\"}}" ||
+		die "${EXIT_ERROR}" "Cannot set the update channel ${want}." "oc adm upgrade channel ${want}"
+	log_info "Update channel ${channel} -> ${want} (${channel} offers no updates for OKD ${version})"
+}
+
+vf_update_channel() {
+	local channel version want
+	IFS='|' read -r channel version want < <(_update_channel) || return 0
+	if [[ -n ${want} ]]; then
+		vf WARN "Update channel ${channel} offers no updates for OKD ${version}" "oc adm upgrade channel ${want}"
+	else
+		vf PASS "Update channel: ${channel:-none set}"
+	fi
 }
 
 vf_nodes() {

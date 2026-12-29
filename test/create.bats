@@ -23,6 +23,7 @@ setup() {
 	preflight_run() { echo "preflight stub"; }
 	cluster_api_init() { :; }
 	nodes_reconcile_labels() { echo "labels stub"; }
+	update_channel_fix() { echo "update channel stub"; }
 	verify_once() { echo "verify stub"; }
 	cmd_storage_install() { echo "storage stub"; }
 	hooks_run() { echo "hooks stub"; }
@@ -188,7 +189,7 @@ applies() {
 	mirrors_cluster_sync() { echo "mirror policy stub"; }
 	create
 	assert_success
-	assert_output --partial "[11/14] Infra labels, taints and registry mirror policy"
+	assert_output --partial "[11/14] Infra labels, taints, registry mirror policy and update channel"
 	assert_output --partial "mirror policy stub"
 	assert [ -f "${CLUSTER}/.state/steps/mirror-policy" ]
 	create
