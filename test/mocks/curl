@@ -7,6 +7,7 @@
 # "\n<http code>" like `curl -w '\n%{http_code}'`.
 #   MOCK_PVE_USED_VMIDS   space separated VMIDs reported as taken
 #   MOCK_PVE_FAIL=1       simulate an unreachable API
+#   MOCK_DOWNLOAD_FAIL=1  downloads from raw.githubusercontent.com time out
 set -euo pipefail
 url=''
 config=''
@@ -16,6 +17,13 @@ for a in "$@"; do
 done
 [[ ${config} == stdin ]] && cat >"${MOCK_LOG:-/dev/null}.curl-config"
 echo "curl ${url}" >>"${MOCK_LOG:-/dev/null}"
+if [[ ${url} == https://raw.githubusercontent.com/* ]]; then
+	if [[ ${MOCK_DOWNLOAD_FAIL:-0} == 1 ]]; then
+		echo "curl: (28) Failed to connect to raw.githubusercontent.com port 443 after 20002 ms: Timeout was reached" >&2
+		exit 28
+	fi
+	exit 0
+fi
 if [[ ${MOCK_PVE_FAIL:-0} == 1 ]]; then
 	echo "curl: (7) Failed to connect to pve.example.com port 8006" >&2
 	exit 7

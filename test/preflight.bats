@@ -101,6 +101,21 @@ setup() {
 	assert_output --partial "[WARN] CPU type x86-64-v2-AES"
 }
 
+@test "the storage manifests from GitHub must be downloadable" {
+	yq_set '.storage.backend = "proxmox-csi" | .storage.proxmox_csi.version = "v0.21.0"'
+	load_cluster
+	run pf_downloads
+	assert_output --partial "[PASS] Download reachable: https://raw.githubusercontent.com/sergelogvinov/proxmox-csi-plugin/v0.21.0/docs/deploy/proxmox-csi-plugin-release.yml"
+	MOCK_DOWNLOAD_FAIL=1 run pf_downloads
+	assert_output --partial "[FAIL] Cannot download https://raw.githubusercontent.com/sergelogvinov/proxmox-csi-plugin/v0.21.0/"
+	assert_output --partial "HTTPS_PROXY"
+	# backends without upstream manifests check nothing
+	yq_set '.storage.backend = "none"'
+	load_cluster
+	MOCK_DOWNLOAD_FAIL=1 run pf_downloads
+	assert_output ""
+}
+
 @test "x86-64-v3 warns about hidden host features" {
 	yq_set '.proxmox.cpu_type = "x86-64-v3"'
 	load_cluster
