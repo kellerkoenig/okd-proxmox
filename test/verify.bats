@@ -87,3 +87,22 @@ setup() {
 	run grep -c patch "${OC_LOG}"
 	assert_output 0
 }
+
+@test "time sync: the debug pod tolerates every taint (NoExecute infra taint)" {
+	unset -f oc
+	mkdir -p "${BATS_TEST_TMPDIR}/bin"
+	cat >"${BATS_TEST_TMPDIR}/bin/oc" <<'MOCK'
+#!/usr/bin/env bash
+if [[ $1 == debug && $3 == "-o" ]]; then
+	echo '{"kind":"Pod","spec":{"nodeName":"n","containers":[{"name":"c"}]}}'
+elif [[ $1 == debug && $2 == "-f" ]]; then
+	jq -e '.spec.tolerations == [{"operator":"Exists"}]' >/dev/null || exit 1
+	echo "Leap status     : Normal"
+fi
+MOCK
+	chmod +x "${BATS_TEST_TMPDIR}/bin/oc"
+	PATH=${BATS_TEST_TMPDIR}/bin:${PATH}
+	run vf_time_sync '{"items": [{"metadata": {"name": "infra-0"}}, {"metadata": {"name": "worker-0"}}]}'
+	assert_success
+	assert_output --partial "[PASS] Time synchronised on all nodes (chrony)"
+}

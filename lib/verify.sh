@@ -186,12 +186,24 @@ vf_etcd() {
 	fi
 }
 
+# debug_node <node> <command...>: run a command in an oc debug pod on <node>.
+# oc debug sets no tolerations, so on a node with a NoExecute taint (e.g. a
+# reserved infra taint) the taint manager evicts the pod at once. The pod
+# therefore tolerates every taint.
+debug_node() {
+	local node=$1 pod
+	shift
+	pod=$(timeout 60 oc debug "node/${node}" -o json 2>/dev/null | jq -c '.spec.tolerations = [{operator: "Exists"}]') &&
+		[[ -n ${pod} ]] || return 1
+	timeout 180 oc debug -f - --quiet -- "$@" <<<"${pod}"
+}
+
 # vf_time_sync: chronyc tracking on every node via oc debug (in parallel).
 vf_time_sync() {
 	local k8s=$1 n dir bad=() fails=()
 	dir=$(mktemp -d "${OKD_PVE_TMP}/chrony.XXXXXX")
 	for n in $(jq -r '.items[].metadata.name' <<<"${k8s}"); do
-		(timeout 180 oc debug "node/${n}" --quiet -- chroot /host chronyc -n tracking >"${dir}/${n}" 2>/dev/null || true) &
+		(debug_node "${n}" chroot /host chronyc -n tracking >"${dir}/${n}" 2>/dev/null || true) &
 	done
 	wait
 	for n in $(jq -r '.items[].metadata.name' <<<"${k8s}"); do
