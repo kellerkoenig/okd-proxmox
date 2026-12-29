@@ -66,7 +66,7 @@ Maps are merged key by key; lists replace the default list.
 
 | Key | Default | Description |
 |---|---|---|
-| `okd.version` | – (required) | OKD release tag, e.g. `4.21.0-okd-scos.11`; ≥ 4.17. Determines `openshift-install`/`oc` downloads and, through the release payload, the SCOS version. |
+| `okd.version` | – (required) | OKD release tag, e.g. `4.22.0-okd-scos.10`; ≥ 4.17. Determines `openshift-install`/`oc` downloads and, through the release payload, the SCOS version. |
 
 ### install
 

@@ -5,7 +5,7 @@
 # with their own MachineConfigPool, 6 workers with a raw data disk each for
 # the Local Storage Operator, spread over four Proxmox hosts in VLAN 120.
 okd:
-  version: "4.21.0-okd-scos.11"
+  version: "5.0.0-okd-scos.10"
 
 install:
   pull_secret_file: pull-secret.json   # Red Hat pull secret for redhat-operators

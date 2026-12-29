@@ -169,7 +169,7 @@ reboot every node. When a mirror host is missing from the cluster's
 
 ```bash
 podman login quay-cache.example.com
-podman pull quay-cache.example.com/okd/scos-release:4.21.0-okd-scos.11
+podman pull quay-cache.example.com/okd/scos-release:4.22.0-okd-scos.10
 podman pull redhat-access-cache.example.com/ubi9/ubi-minimal:latest
 ```
 
