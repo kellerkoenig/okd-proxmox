@@ -242,6 +242,22 @@ EOF
 # topology key found for node"). Pods on control plane nodes with a volume:
 # the etcd backup (hook 56-etcd-backup).
 STORAGE_CONTROL_PLANE_TOLERATIONS='[{"key":"node-role.kubernetes.io/master","operator":"Exists","effect":"NoSchedule"},{"key":"node-role.kubernetes.io/control-plane","operator":"Exists","effect":"NoSchedule"}]'
+# storage_manifest_urls: the upstream manifests the configured backend
+# downloads at install time (preflight checks that they can be fetched).
+storage_manifest_urls() {
+	local f
+	case $(cfg '.storage.backend') in
+	proxmox-csi)
+		echo "https://raw.githubusercontent.com/sergelogvinov/proxmox-csi-plugin/$(cfg '.storage.proxmox_csi.version')/docs/deploy/proxmox-csi-plugin-release.yml"
+		;;
+	ceph-external)
+		for f in csidriver csi-provisioner-rbac csi-nodeplugin-rbac csi-rbdplugin-provisioner csi-rbdplugin; do
+			echo "https://raw.githubusercontent.com/ceph/ceph-csi/$(cfg '.storage.ceph.version')/deploy/rbd/kubernetes/${f}.yaml"
+		done
+		;;
+	esac
+}
+
 storage_fetch_manifest() {
 	local url=$1 ns=$2 tmp tol=${STORAGE_CONTROL_PLANE_TOLERATIONS}
 	tmp=$(mktemp "${OKD_PVE_TMP}/upstream.XXXXXX")
@@ -285,8 +301,7 @@ storage_proxmox_csi() {
 
 	storage_ensure_namespace "${ns}"
 	log_info "Proxmox CSI ${ver}: upstream manifest, credentials secret, topology labels"
-	storage_fetch_manifest \
-		"https://raw.githubusercontent.com/sergelogvinov/proxmox-csi-plugin/${ver}/docs/deploy/proxmox-csi-plugin-release.yml" "${ns}"
+	storage_fetch_manifest "$(storage_manifest_urls)" "${ns}"
 	storage_scc_binding "${ns}" proxmox-csi-plugin-node privileged
 	storage_scc_binding "${ns}" proxmox-csi-plugin-controller nonroot-v2
 
@@ -362,10 +377,10 @@ storage_ceph() {
 
 	storage_ensure_namespace "${ns}"
 	log_info "ceph-csi ${ver} (RBD) against cluster ${fsid}"
-	local base="https://raw.githubusercontent.com/ceph/ceph-csi/${ver}/deploy/rbd/kubernetes" f
-	for f in csidriver csi-provisioner-rbac csi-nodeplugin-rbac csi-rbdplugin-provisioner csi-rbdplugin; do
-		storage_fetch_manifest "${base}/${f}.yaml" "${ns}"
-	done
+	local url
+	while IFS= read -r url; do
+		storage_fetch_manifest "${url}" "${ns}"
+	done < <(storage_manifest_urls)
 	storage_scc_binding "${ns}" rbd-csi-provisioner privileged
 	storage_scc_binding "${ns}" rbd-csi-nodeplugin privileged
 	storage_emit <<EOF

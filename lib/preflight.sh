@@ -57,6 +57,7 @@ preflight_run() {
 	pf_config
 	log_step "Preflight: local workstation"
 	pf_local
+	pf_downloads
 	log_step "Preflight: Proxmox VE"
 	pf_proxmox
 	if ((PF_PVE_OK)); then
@@ -182,6 +183,21 @@ pf_preboot_render() {
 # ---------------------------------------------------------------------------
 # Local workstation
 # ---------------------------------------------------------------------------
+
+# pf_downloads: the storage manifests that create downloads from GitHub in
+# step 13, about an hour after the start: a missing proxy fails here instead.
+pf_downloads() {
+	local url
+	while IFS= read -r url; do
+		[[ -n ${url} ]] || continue
+		if curl -fsSL --connect-timeout 20 --max-time 60 -o /dev/null "${url}" 2>/dev/null; then
+			pf PASS "Download reachable: ${url}"
+		else
+			pf FAIL "Cannot download ${url}" \
+				"Storage install (create step 13) needs it. Check access to raw.githubusercontent.com: HTTPS_PROXY/https_proxy in this shell (a non-login shell may lack /etc/profile.d), firewall."
+		fi
+	done < <(storage_manifest_urls)
+}
 
 pf_local() {
 	if ((BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 4))); then
