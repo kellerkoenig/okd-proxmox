@@ -5,7 +5,7 @@
 # a three-node Proxmox cluster. Ingress, monitoring and the registry share
 # the worker nodes with applications (no infra taint).
 okd:
-  version: "4.21.0-okd-scos.11"
+  version: "4.22.0-okd-scos.10"
 
 proxmox:
   nodes: [pve1, pve2, pve3]

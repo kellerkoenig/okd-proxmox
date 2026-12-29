@@ -117,7 +117,8 @@ Please read this before you plan with it.
 - One cluster per cluster directory. IPv4 only, one NIC per node.
 - OKD 4.17 or newer (scaling uses `oc adm node-image`, available from 4.17).
   Tested end to end (create, hooks, scaling, etcd restore, destroy) with
-  4.22.0-okd-scos.10 and 5.0.0-okd-scos.8 on Proxmox VE 9.2.
+  4.22.0-okd-scos.10 and 5.0.0-okd-scos.10 on Proxmox VE 9.2, including the
+  update from 5.0.0-okd-scos.8 to 5.0.0-okd-scos.10.
 - Single-node clusters use `platform: none` (the agent installer does not
   support baremetal VIPs with one node).
 
@@ -200,7 +201,7 @@ the environment, and every output channel runs through a redaction filter.
 
 ```yaml
 okd:
-  version: "4.21.0-okd-scos.11"     # OKD release tag; the SCOS version follows from it
+  version: "4.22.0-okd-scos.10"     # OKD release tag; the SCOS version follows from it
 proxmox:
   nodes: [pve1, pve2, pve3]         # control plane is spread round-robin (spread: true)
   vm_storage: local-lvm
@@ -328,6 +329,7 @@ instead of failing.
 | VM does not boot, black console | CPU type: SCOS based on CentOS Stream 10 needs `x86-64-v3` or `host`. Check with `qm terminal <vmid>` (serial console). |
 | Bootstrap stuck, hosts "insufficient" | `okd-pve logs --installer`; usually DNS, NTP or a disk/RAM below the minimum. The rendezvous node console shows the validation messages. |
 | "openshift-install stopped waiting … after its fixed timeout" | The installation is usually still running, slowed down by image downloads (proxy, registry). Start `okd-pve create` again: it skips ISO and VMs and keeps waiting. If it times out again without progress, check the rendezvous node and the proxy throughput. |
+| Step 8: all agents report "Host is part of a cluster that failed to install", the rendezvous node `AssistedServiceError Code: 409` for `bootstrap.ign` | The rendezvous node extracts `openshift-install` from the release payload before it writes the ignition files. If that image download is slow (cold registry mirror cache, proxy), the agent installer starts the installation too early and fails. Check with `ssh core@<rendezvous-ip> sudo podman logs service \| grep "openshift-install binary"`. The image is cached afterwards: `okd-pve destroy` and `okd-pve create` again. |
 | A worker or the rendezvous node never joins; for the rendezvous node etcd reports "2 healthy member(s) out of the 3 required" and authentication "need at least 3 kube-apiservers" | The agent installer has fixed stage timeouts (90 min "Waiting for control plane", 60 min "Waiting for controller"). With slow image downloads a host misses one and stays in the live ISO, although its disk is written: a worker that waited too long for the masters, or the rendezvous node, which waits for all other hosts. `create` detects this and resets the VM once (`recovery:` line in the status output), then approves its CSRs. With `install.recover_stuck_hosts: false`, or if the reset fails: reset the VM in Proxmox and approve the two CSRs of the node (`oc get csr`, `oc adm certificate approve <name>`). |
 | "Cannot access Rendezvous Host" while the nodes answer ping | A firewall between your workstation and the cluster network blocks TCP 8090 (agent API); the installation itself continues. Check on the rendezvous node: `ssh core@<rendezvous-ip>`, then `curl http://127.0.0.1:8090/...`. Only the first `sshKey` is on the agent ISO; further keys reach the nodes after the installation. |
 | The other masters wait for `https://<api-vip>:22623/config/master`, the rendezvous node runs the API but nothing answers on port 22623 | The bootstrap machine-config-controller crashes, so the Machine Config Server never starts. With registry mirrors and okd-pve 0.1.5 the cause was different `mirrorSourcePolicy` values in the ImageDigestMirrorSet and ImageTagMirrorSet (fixed in 0.1.6; see [docs/registry-mirrors.md](docs/registry-mirrors.md)). Otherwise read the container log `/var/log/pods/default_bootstrap-machine-config-operator-*/machine-config-controller/` on the rendezvous node (`install.debug_shell`). |
